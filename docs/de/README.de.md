@@ -1,12 +1,14 @@
-# LincStation N1 – Linux LED & RGB Control Center
+# LincStation N1 LED- und RGB-Steuerung für Debian Linux und OpenMediaVault (OMV)
 
 **Language / Sprache:** [English](../../README.md) | **Deutsch**
 
-**Community-Projekt / inoffiziell. Keine Verbindung zu LincPlus.**
+**Inoffizielles Community-Projekt. Keine Verbindung zu LincPlus.**
 
-Auf der **LincStation N1 von LincPlus** können bei der Nutzung eines anderen Betriebssystems statt des mitgelieferten Unraid blinkende Status-LEDs auffallen. Bei der untersuchten N1 wurden die LEDs **nicht automatisch durch das BIOS** entsprechend Laufwerks- und Netzwerkzustand verwaltet, sondern durch eine Softwareansteuerung eines I²C-Controllers. Das Verhalten kann je nach Firmware/OS variieren.
+Mit diesem Open-Source-Projekt lassen sich die **Laufwerks- und Netzwerk-Status-LEDs sowie der RGB-Streifen der LincStation N1** unter Linux steuern. Es bietet eine browserbasierte Weboberfläche, RGB-Effekte und die SMART-Überwachung ausgewählter NVMe-Laufwerke. Entwickelt und praktisch erprobt wurde es mit **OpenMediaVault (OMV) auf Debian Linux**.
 
-Dieses Projekt steuert sieben kleine Laufwerks-/Netzwerk-LEDs und den RGB-Streifen unter Linux. Entwickelt und praktisch erprobt unter **OpenMediaVault auf Debian**. **Ubuntu und andere Linux-Distributionen sind denkbar, aber hier nicht getestet**; das Installationsskript unterstützt ausschließlich Debian-/Ubuntu-Systeme mit `apt`.
+Beim Wechsel vom mitgelieferten Unraid auf ein anderes Betriebssystem können an der **LincStation N1 von LincPlus** blinkende Status-LEDs auffallen. Bei der untersuchten N1 wurden die LEDs **nicht automatisch durch das BIOS** entsprechend Laufwerks- und Netzwerkzustand verwaltet, sondern durch eine Softwareansteuerung eines I²C-Controllers. Das Verhalten kann je nach Firmware und Betriebssystem variieren.
+
+Das Projekt steuert **sieben Laufwerks-/Netzwerk-LEDs und den RGB-Streifen**. **Ubuntu und andere Linux-Distributionen sind nicht getestet**; das Installationsskript unterstützt ausschließlich Debian-/Ubuntu-Systeme mit `apt`. Die Hardwarezuordnung muss vor der Aktivierung der LED-Steuerung überprüft werden.
 
 ## Funktionen
 
@@ -16,11 +18,11 @@ Dieses Projekt steuert sieben kleine Laufwerks-/Netzwerk-LEDs und den RGB-Streif
 - Netzwerk-Carrier-Prüfung für PCI `0000:01:00.0`.
 - RGB: Aus, Dauerlicht, Atmen, zwei Farben im Lauflicht, Helligkeit, gespeicherte Einstellungen.
 - SMART-Warnung: gelbes Atmen; kritische NVMe-Meldung: rotes Atmen. Unlesbare SMART-Werte werden als Warnung behandelt.
-- Weboberfläche auf Port 8088, Passwortschutz optional, Passwort über UI änderbar.
-- systemd-Timer alle ca. 30 Sekunden; RAM-Zwischenspeicher unter `/run/lincstation-led/` vermeidet wiederholte identische I²C-Schreibzugriffe.
+- Weboberfläche auf Port **8088**, Passwortschutz optional, Passwort über UI änderbar.
+- systemd-Timer alle ca. **30 Sekunden**; RAM-Zwischenspeicher unter `/run/lincstation-led/` vermeidet wiederholte identische I²C-Schreibzugriffe.
 
 <img src="../../Webpage N1.PNG"
-     alt="LincStation N1 Weboberfläche"
+     alt="LincStation N1 Weboberfläche zur LED- und RGB-Steuerung unter Debian Linux und OpenMediaVault"
      width="600">
 
 ## Vor der Installation – unbedingt lesen
@@ -90,7 +92,7 @@ Stoppt/deaktiviert die von diesem Paket eingerichteten Dienste und entfernt dere
 
 ## Aufbau
 
-```
+```text
 controller/lincstation-led-control.sh
 web/app.py
 web/templates/index.html
@@ -115,7 +117,7 @@ uninstall.sh
 
 ## Lizenz
 
-Im Repository liegt eine `LICENSE`-Datei mit dem Text der **GNU GPL Version 3**. Die Rechte an sämtlichen Bestandteilen sollten vom Repository-Inhaber geprüft werden.
+Das Projekt steht unter der **GNU General Public License Version 3 (GPL-3.0)**. Der vollständige Lizenztext befindet sich in der [`LICENSE`](../../LICENSE)-Datei des Repositories. Die Rechte an allen eingebundenen Bestandteilen müssen bei einer Veröffentlichung beachtet werden.
 
 ## Technischer Nachweis des I²C-Adapters
 
