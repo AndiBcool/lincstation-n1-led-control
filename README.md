@@ -1,12 +1,14 @@
-# LincStation N1 – Linux LED & RGB Control Center
+# LincStation N1 LED & RGB Control for Debian Linux and OpenMediaVault (OMV)
 
 **Unofficial community project. Not affiliated with LincPlus.**
 
-**Language / Sprache:** **English** | [Deutsch](docs/de/README.de.md)
+**Language / Sprache:** **English** | [🇩🇪 Deutsch](docs/de/README.de.md)
 
-When running an operating system other than the supplied Unraid installation, the **LincStation N1** may show blinking status LEDs. On the unit investigated for this project, drive and network LEDs were controlled through software communicating with an I²C controller, rather than automatically by BIOS. Behavior may vary by firmware and OS.
+Restore and control the **LincStation N1 drive status LEDs, network LED and RGB lighting** when running Linux instead of the supplied Unraid installation. This community project provides hardware-specific LED control, NVMe SMART monitoring, RGB effects and a browser-based control panel for the **LincStation N1 NAS**.
 
-This project controls **seven drive/network LEDs and the RGB strip** under Linux. Developed and tested with **OpenMediaVault on Debian**. Ubuntu and other distributions have not been tested; the installer supports Debian/Ubuntu systems with `apt` only.
+On the unit investigated for this project, drive and network LEDs were controlled through software communicating with an I²C controller, rather than automatically by BIOS. When running an operating system other than the supplied Unraid installation, the N1 may show blinking status LEDs. Behavior may vary by firmware and OS.
+
+This project controls **seven drive/network LEDs and the RGB strip** under Linux. Developed and tested with **OpenMediaVault (OMV) on Debian**. Ubuntu and other distributions have not been tested; the installer supports Debian/Ubuntu systems with `apt` only.
 
 ## Features
 
@@ -20,9 +22,8 @@ This project controls **seven drive/network LEDs and the RGB strip** under Linux
 - systemd timer approximately every **30 seconds**; `/run/lincstation-led/` caches previous state to avoid redundant I²C writes.
 
 <img src="Webpage N1.PNG"
-     alt="LincStation N1 Weboberfläche"
+     alt="LincStation N1 LED and RGB control web interface on Debian Linux with OpenMediaVault"
      width="600">
-
 
 ## Read before installing — hardware safety
 
@@ -106,7 +107,11 @@ docs/I2C-SAFETY-AND-BUS.md
 docs/PYTHON-WEB-AND-ARCHITECTURE.md
 docs/SOURCE-CODE-REFERENCE.md
 docs/de/README.de.md
-docs/de/I2C-REGISTER.md\ndocs/de/SICHERHEIT-UND-BUS.md\ndocs/de/HARDWARE-VERIFIKATION.md\ndocs/de/PYTHON-WEB-UND-ARCHITEKTUR.md\ndocs/de/VOLLSTAENDIGER-QUELLCODE.md
+docs/de/I2C-REGISTER.md
+docs/de/SICHERHEIT-UND-BUS.md
+docs/de/HARDWARE-VERIFIKATION.md
+docs/de/PYTHON-WEB-UND-ARCHITEKTUR.md
+docs/de/VOLLSTAENDIGER-QUELLCODE.md
 install.sh
 enable-leds.sh
 uninstall.sh
@@ -133,8 +138,8 @@ For an English overview with direct links to the source files, see the [source c
 
 ## License
 
-This repository includes a `LICENSE` file containing **GNU GPL version 3**. See that file for the license text. The original German README contained an outdated statement that no license had been chosen; this should be reconciled by the repository owner before release.
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See the [LICENSE](LICENSE) file for the full license text.
 
 ## Documentation in German
 
-The original German guide is preserved at [docs/de/README.de.md](docs/de/README.de.md); original German technical documents are in [docs/de/](docs/de/).
+The German guide is available at [docs/de/README.de.md](docs/de/README.de.md); additional German technical documents are in [docs/de/](docs/de/).
