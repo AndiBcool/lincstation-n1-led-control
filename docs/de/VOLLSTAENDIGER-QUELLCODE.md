@@ -490,10 +490,11 @@ rgb_control() {
 }
 
 publish_status() {
-    local tmp="$RUNDIR/status.tmp.$$" slot
+    local tmp="$RUNDIR/status.tmp.$$" slot reason
     # Eine Zeile pro Slot (Name, Zustand, Grund), ein einziger jq-Aufruf.
     for slot in "${SLOTS[@]}"; do
-        printf '%s\t%s\t%s\n' "$slot" "${STATE[$slot]:-UNBEKANNT}" "${REASON[$slot]//$'\t'/ }"
+        reason="${REASON[$slot]:-}"
+        printf '%s\t%s\t%s\n' "$slot" "${STATE[$slot]:-UNBEKANNT}" "${reason//$'\t'/ }"
     done | jq -Rn --arg severity "${RGB_SEVERITY:-unknown}" \
         '{severity:$severity, devices:([inputs | split("\t") | {(.[0]):{state:.[1],reason:.[2]}}] | add // {})}' > "$tmp" || {
         rm -f "$tmp"; return 1; }

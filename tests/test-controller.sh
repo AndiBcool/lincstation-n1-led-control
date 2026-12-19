@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034,SC2329  # Variablen/Funktionen werden von den geladenen Funktionen benutzt
 # Prüft SMART-Auswertung und Statusdatei des Controllers ohne Hardware.
 # Die Funktionen werden direkt aus controller/lincstation-led-control.sh geladen.
-set -uo pipefail
+set -uo pipefail  # wie im Controller
 cd "$(dirname "$0")/.." || exit 1
 SCRIPT=controller/lincstation-led-control.sh
 fail=0
@@ -39,8 +39,8 @@ check "kein SMART-Log -> UNBEKANNT" "${STATE[NVMe0]}" UNBEKANNT
 SMART_JSON='kein json'; check_nvme NVMe0 "$DISK"
 check "ungueltiges JSON -> UNBEKANNT" "${STATE[NVMe0]}" UNBEKANNT
 
-SMART_JSON=$healthy; SMART_RC=4; check_nvme NVMe0 "$DISK"; SMART_RC=0
-check "smartctl-Fehlerbit -> UNBEKANNT" "${STATE[NVMe0]}" UNBEKANNT
+SMART_JSON=$healthy; SMART_RC=2; check_nvme NVMe0 "$DISK"; SMART_RC=0
+check "smartctl-Geraetefehler -> UNBEKANNT" "${STATE[NVMe0]}" UNBEKANNT
 
 check_nvme NVMe1 /dev/gibt-es-nicht
 check "kein Laufwerk -> AUS" "${STATE[NVMe1]}" AUS
