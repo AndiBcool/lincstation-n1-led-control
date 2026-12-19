@@ -1,5 +1,7 @@
 # LincStation N1 LED & RGB Control for Debian Linux and OpenMediaVault (OMV)
 
+[![Checks](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml/badge.svg)](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml)
+
 **Unofficial community project. Not affiliated with LincPlus.**
 
 **Language / Sprache:** **English** | [🇩🇪 Deutsch](docs/de/README.de.md)
