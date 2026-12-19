@@ -58,10 +58,23 @@ Die untersuchte Maschine verwendete **Bus 0, Controller-Adresse `0x26`**. Weiter
    ```bash
    systemctl status lincstation-led-web.service
    systemctl status lincstation-led-control.timer
-   journalctl -u lincstation-led-control.service -n 50 --no-pager
+   journalctl -u lincstation-led-control.service -n 50 --no-pager   # nur Fehler
+   sudo bash /usr/local/sbin/lincstation-led-control.sh --dry-run    # vollständiger Bericht, ohne I²C-Schreiben
    ```
 
+   Der Timer läuft alle 30 Sekunden. Der normale Bericht des Controllers landet deshalb nicht im Journal, Fehler weiterhin schon.
+
 **Bestehende Installationen:** `install.sh` bricht absichtlich ab, wenn eine bestehende Web- oder Controller-Installation erkannt wird. Keine automatische Migration oder Überschreibung deiner funktionierenden LincStation. Erst Backup und bewusste Übernahme der Konfiguration.
+
+Nur den Controller einer laufenden Installation aktualisieren (Einstellungen, Passwort und I²C-Freigabe bleiben erhalten):
+
+```bash
+sudo install -m 755 controller/lincstation-led-control.sh /usr/local/sbin/lincstation-led-control.sh
+sudo install -m 644 systemd/lincstation-led-control.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+Der Timer verwendet die neue Fassung beim nächsten Lauf.
 
 ## Was bleibt gespeichert?
 

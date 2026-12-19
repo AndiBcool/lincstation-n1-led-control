@@ -6,3 +6,6 @@ Type=oneshot
 User=root
 ExecStart=/bin/bash /usr/local/sbin/lincstation-led-control.sh --apply
 TimeoutStartSec=30
+# Normale Ausgabe (alle 30 s) nicht ins Journal; Fehler kommen über stderr weiterhin an.
+StandardOutput=null
+StandardError=journal

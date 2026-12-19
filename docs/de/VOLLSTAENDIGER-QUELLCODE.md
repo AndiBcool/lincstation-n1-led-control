@@ -157,24 +157,24 @@ ADDR=0x26
 MODE="${1:---dry-run}"
 
 if [[ "$MODE" != "--dry-run" && "$MODE" != "--apply" ]]; then
-    echo "Verwendung: $0 [--dry-run|--apply]"
+    echo "Verwendung: $0 [--dry-run|--apply]" >&2
     exit 2
 fi
 
 for tool in smartctl jq lsblk readlink; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "FEHLER: $tool fehlt"
+        echo "FEHLER: $tool fehlt" >&2
         exit 1
     fi
 done
 
 if [[ "$MODE" == "--apply" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
-        echo "FEHLER: Echtbetrieb benötigt root"
+        echo "FEHLER: Echtbetrieb benötigt root" >&2
         exit 1
     fi
     if ! command -v i2cset >/dev/null 2>&1; then
-        echo "FEHLER: i2cset fehlt"
+        echo "FEHLER: i2cset fehlt" >&2
         exit 1
     fi
 fi
@@ -231,18 +231,18 @@ check_nvme() {
     json=$(smartctl -j -A "$dev" 2>/dev/null)
     smart_exit=$?
 
-    if ! jq -e '.nvme_smart_health_information_log' \
-        >/dev/null 2>&1 <<< "$json"; then
+    # Alle Werte mit einem einzigen jq-Aufruf lesen (läuft alle 30 s).
+    local fields
+    if ! fields=$(jq -er '.nvme_smart_health_information_log as $h
+        | select($h != null)
+        | [$h.critical_warning, $h.available_spare, $h.available_spare_threshold,
+           $h.percentage_used, $h.media_errors, .temperature.current]
+        | map(if . == null then "" else tostring end) | join("|")' \
+        2>/dev/null <<< "$json"); then
         set_state "$slot" UNBEKANNT "SMART nicht lesbar: $dev"
         return
     fi
-
-    warning=$(jq -r '.nvme_smart_health_information_log.critical_warning // empty' <<< "$json")
-    spare=$(jq -r '.nvme_smart_health_information_log.available_spare // empty' <<< "$json")
-    threshold=$(jq -r '.nvme_smart_health_information_log.available_spare_threshold // empty' <<< "$json")
-    used=$(jq -r '.nvme_smart_health_information_log.percentage_used // empty' <<< "$json")
-    errors=$(jq -r '.nvme_smart_health_information_log.media_errors // empty' <<< "$json")
-    temp=$(jq -r '.temperature.current // empty' <<< "$json")
+    IFS='|' read -r warning spare threshold used errors temp <<< "$fields"
 
     local value
     for value in "$warning" "$spare" "$threshold" "$used" "$errors" "$temp"; do
@@ -383,7 +383,7 @@ fi
 # Freigabe bindet den Bus an den nachgewiesenen PCI-Controller.
 # Nur sysfs-Metadaten lesen, keine automatischen I2C-Scans.
 verify_led_bus() {
-    local config=/etc/lincstation-led.conf bus pci expected_pci expected_id
+    local config=/etc/lincstation-led.conf bus expected_pci expected_id
     local adapter expected_adapter device_path actual_id
     [[ -r "$config" ]] || { echo "FEHLER: Busfreigabe fehlt: $config" >&2; return 1; }
     bus=$(sed -n 's/^LED_BUS=//p' "$config" | tail -1)
@@ -491,12 +491,12 @@ rgb_control() {
 
 publish_status() {
     local tmp="$RUNDIR/status.tmp.$$" slot
-    local args=(--arg severity "${RGB_SEVERITY:-unknown}")
-    local data='{}'
+    # Eine Zeile pro Slot (Name, Zustand, Grund), ein einziger jq-Aufruf.
     for slot in "${SLOTS[@]}"; do
-        data=$(jq -cn --argjson old "$data" --arg name "$slot" --arg state "${STATE[$slot]:-UNBEKANNT}" --arg reason "${REASON[$slot]:-}" '$old + {($name):{state:$state,reason:$reason}}')
-    done
-    jq -n --arg severity "${RGB_SEVERITY:-unknown}" --argjson devices "$data" '{severity:$severity,devices:$devices}' > "$tmp"
+        printf '%s\t%s\t%s\n' "$slot" "${STATE[$slot]:-UNBEKANNT}" "${REASON[$slot]//$'\t'/ }"
+    done | jq -Rn --arg severity "${RGB_SEVERITY:-unknown}" \
+        '{severity:$severity, devices:([inputs | split("\t") | {(.[0]):{state:.[1],reason:.[2]}}] | add // {})}' > "$tmp" || {
+        rm -f "$tmp"; return 1; }
     chmod 644 "$tmp"
     mv "$tmp" "$RUNDIR/status.json"
 }
@@ -514,8 +514,11 @@ check_network
 for slot in "${SLOTS[@]}"; do
     control_led "$slot" || exit 1
 done
-rgb_control || exit 1
+rgb_rc=0
+rgb_control || rgb_rc=1
+# Status für die Weboberfläche auch dann aktualisieren, wenn RGB scheitert.
 [[ "$MODE" == "--apply" ]] && publish_status
+(( rgb_rc == 0 )) || exit 1
 
 echo
 echo "=============================================="

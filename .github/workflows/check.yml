@@ -11,9 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: ShellCheck
-        run: shellcheck --severity=error install.sh enable-leds.sh uninstall.sh reset-web-password.sh controller/lincstation-led-control.sh
+        run: shellcheck --severity=error install.sh enable-leds.sh uninstall.sh reset-web-password.sh controller/lincstation-led-control.sh tests/*.sh
+      - name: Controller tests (no hardware)
+        run: bash tests/test-controller.sh
       - name: Python syntax
         run: python3 -m py_compile web/app.py
+      - name: Source catalog up to date
+        run: python3 tests/check-catalog.py
       - name: systemd units
         run: |
           for f in systemd/*.service systemd/*.timer; do

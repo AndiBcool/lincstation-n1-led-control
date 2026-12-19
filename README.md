@@ -60,10 +60,23 @@ The tested machine used **I²C bus 0**, device address **`0x26`**. Addresses `0x
    ```bash
    systemctl status lincstation-led-web.service
    systemctl status lincstation-led-control.timer
-   journalctl -u lincstation-led-control.service -n 50 --no-pager
+   journalctl -u lincstation-led-control.service -n 50 --no-pager   # errors only
+   sudo bash /usr/local/sbin/lincstation-led-control.sh --dry-run    # full report, no I²C writes
    ```
 
+   The timer runs every 30 seconds, so the controller's normal report is not written to the journal; errors still are.
+
 **Existing installations:** `install.sh` intentionally aborts when it detects an existing web or controller installation. There is no automatic migration or overwrite. Back up and migrate configuration deliberately.
+
+To update only the controller of a running installation (settings, password and I²C approval stay as they are):
+
+```bash
+sudo install -m 755 controller/lincstation-led-control.sh /usr/local/sbin/lincstation-led-control.sh
+sudo install -m 644 systemd/lincstation-led-control.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+The timer picks up the new version on its next run.
 
 ## Persistent and temporary data
 
