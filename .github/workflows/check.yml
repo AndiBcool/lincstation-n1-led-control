@@ -1,0 +1,21 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: shellcheck --severity=warning install.sh enable-leds.sh uninstall.sh reset-web-password.sh controller/lincstation-led-control.sh
+      - name: Python syntax
+        run: python3 -m py_compile web/app.py
+      - name: systemd units
+        run: |
+          for f in systemd/*.service systemd/*.timer; do
+            grep -q '^\[Unit\]' "$f" || { echo "missing [Unit] in $f"; exit 1; }
+          done

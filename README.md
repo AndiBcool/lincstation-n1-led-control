@@ -21,7 +21,7 @@ This project controls **seven drive/network LEDs and the RGB strip** under Linux
 - Web UI on port **8088**; optional password protection and password changes through the UI.
 - systemd timer approximately every **30 seconds**; `/run/lincstation-led/` caches previous state to avoid redundant I²C writes.
 
-<img src="Webpage N1.PNG"
+<img src="docs/images/webui.png"
      alt="LincStation N1 LED and RGB control web interface on Debian Linux with OpenMediaVault"
      width="600">
 
@@ -84,6 +84,14 @@ The LED hardware may retain its previous state. After reboot, the first successf
 - **Web security:** Flask development server intended for a trusted LAN, **not direct internet exposure**. Without password protection, reachable clients can modify RGB settings. Restrict network access using a firewall.
 - **I²C safety:** PCI path and PCI ID help identify the host adapter but do **not** prove the identity of the slave at `0x26`.
 
+## Forgotten web password
+
+```bash
+sudo bash reset-web-password.sh
+```
+
+Asks for a new password (10–128 characters) twice and stores only its hash. Password protection is switched on, the user name stays `admin`, and the previous `security.json` is backed up first. No restart is needed.
+
 ## Uninstall
 
 ```bash
@@ -112,8 +120,10 @@ docs/de/SICHERHEIT-UND-BUS.md
 docs/de/HARDWARE-VERIFIKATION.md
 docs/de/PYTHON-WEB-UND-ARCHITEKTUR.md
 docs/de/VOLLSTAENDIGER-QUELLCODE.md
+docs/images/webui.png
 install.sh
 enable-leds.sh
+reset-web-password.sh
 uninstall.sh
 LICENSE
 ```

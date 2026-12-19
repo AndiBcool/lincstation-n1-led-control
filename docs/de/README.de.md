@@ -21,7 +21,7 @@ Das Projekt steuert **sieben Laufwerks-/Netzwerk-LEDs und den RGB-Streifen**. **
 - Weboberfläche auf Port **8088**, Passwortschutz optional, Passwort über UI änderbar.
 - systemd-Timer alle ca. **30 Sekunden**; RAM-Zwischenspeicher unter `/run/lincstation-led/` vermeidet wiederholte identische I²C-Schreibzugriffe.
 
-<img src="../../Webpage N1.PNG"
+<img src="../images/webui.png"
      alt="LincStation N1 Weboberfläche zur LED- und RGB-Steuerung unter Debian Linux und OpenMediaVault"
      width="600">
 
@@ -82,6 +82,14 @@ Die LED-Hardware kann ihren letzten Zustand behalten. Nach Neustart setzt der er
 - **Web:** Flask-Entwicklungsserver für ein vertrauenswürdiges Heimnetz, nicht für eine direkte Internetfreigabe. Bei deaktiviertem Passwortschutz können Geräte im erreichbaren Netz RGB-Einstellungen ändern. Zugriff über Firewall einschränken.
 - **Bus-Schutz:** PCI-Pfad und PCI-ID bieten eine stärkere Host-Adapter-Prüfung, beweisen aber nicht die Identität des Slave-Geräts `0x26`. Siehe Sicherheitsdokument.
 
+## Web-Passwort vergessen
+
+```bash
+sudo bash reset-web-password.sh
+```
+
+Fragt zweimal nach einem neuen Passwort (10–128 Zeichen) und speichert nur dessen Hash. Der Passwortschutz wird dabei eingeschaltet, der Benutzername bleibt `admin`, und die bisherige `security.json` wird vorher gesichert. Ein Neustart ist nicht nötig.
+
 ## Deinstallation
 
 ```bash
@@ -110,8 +118,10 @@ docs/de/SICHERHEIT-UND-BUS.md
 docs/de/HARDWARE-VERIFIKATION.md
 docs/de/PYTHON-WEB-UND-ARCHITEKTUR.md
 docs/de/VOLLSTAENDIGER-QUELLCODE.md
+docs/images/webui.png
 install.sh
 enable-leds.sh
+reset-web-password.sh
 uninstall.sh
 ```
 
