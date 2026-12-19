@@ -1,16 +1,30 @@
-# LincStation N1 LED & RGB Control for Debian Linux and OpenMediaVault (OMV)
+# LincStation N1 LED & RGB Control for Debian and OpenMediaVault (OMV)
 
-[![Checks](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml/badge.svg)](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml)
+[![Checks](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml/badge.svg)](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml) [![Release](https://img.shields.io/github/v/release/AndiBcool/lincstation-n1-led-control?include_prereleases&label=release)](https://github.com/AndiBcool/lincstation-n1-led-control/releases) [![License: GPL-3.0](https://img.shields.io/github/license/AndiBcool/lincstation-n1-led-control)](LICENSE) ![Tested on](https://img.shields.io/badge/tested%20on-Debian%20%2F%20OpenMediaVault-a80030)
 
-**Unofficial community project. Not affiliated with LincPlus.**
+**Switched your LincStation N1 from Unraid to Debian or OpenMediaVault and now the status LEDs blink or stay dark?** This project brings back the **drive LEDs, network LED and RGB light strip** – with NVMe SMART warnings and a small web interface.
 
-**Language / Sprache:** **English** | [🇩🇪 Deutsch](docs/de/README.de.md)
+**English** · [Deutsch](docs/de/README.de.md) · [Install](#installation--new-systems) · [Hardware safety](#read-before-installing--hardware-safety) · [Releases](https://github.com/AndiBcool/lincstation-n1-led-control/releases)
 
-Restore and control the **LincStation N1 drive status LEDs, network LED and RGB lighting** when running Linux instead of the supplied Unraid installation. This community project provides hardware-specific LED control, NVMe SMART monitoring, RGB effects and a browser-based control panel for the **LincStation N1 NAS**.
+<p align="center">
+  <img src="docs/images/webui.png" alt="LincStation N1 LED and RGB control web interface on Debian Linux with OpenMediaVault" width="720">
+</p>
+
+| | |
+|---|---|
+| 💡 **Status LEDs** | white = OK, red = fault, off = empty bay, for drives and network |
+| 🌈 **RGB strip** | solid, breathing or two-colour chase, brightness, saved settings |
+| 🩺 **NVMe SMART** | yellow breathing on warnings, red breathing on critical errors |
+| 🖥️ **Web UI** | port 8088, password protection, live status of every bay |
+| 🛡️ **Safe by default** | no I²C writes until you approve the verified bus |
+
+> **Unofficial community project, not affiliated with LincPlus.** Developed and tested on one LincStation N1 with OpenMediaVault on Debian.
+
+## Why this is needed
 
 On the unit investigated for this project, drive and network LEDs were controlled through software communicating with an I²C controller, rather than automatically by BIOS. When running an operating system other than the supplied Unraid installation, the N1 may show blinking status LEDs. Behavior may vary by firmware and OS.
 
-This project controls **seven drive/network LEDs and the RGB strip** under Linux. Developed and tested with **OpenMediaVault (OMV) on Debian**. Ubuntu and other distributions have not been tested; the installer supports Debian/Ubuntu systems with `apt` only.
+This project controls **seven drive/network LEDs and the RGB strip** under Linux. Ubuntu and other distributions have not been tested; the installer supports Debian/Ubuntu systems with `apt` only.
 
 ## Features
 
@@ -22,10 +36,6 @@ This project controls **seven drive/network LEDs and the RGB strip** under Linux
 - SMART warning: yellow breathing; critical NVMe condition: red breathing. Unreadable SMART data is treated as a warning.
 - Web UI on port **8088**; optional password protection and password changes through the UI.
 - systemd timer approximately every **30 seconds**; `/run/lincstation-led/` caches previous state to avoid redundant I²C writes.
-
-<img src="docs/images/webui.png"
-     alt="LincStation N1 LED and RGB control web interface on Debian Linux with OpenMediaVault"
-     width="600">
 
 ## Read before installing — hardware safety
 

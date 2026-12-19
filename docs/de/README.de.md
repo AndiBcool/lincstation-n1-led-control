@@ -1,12 +1,26 @@
-# LincStation N1 LED- und RGB-Steuerung für Debian Linux und OpenMediaVault (OMV)
+# LincStation N1 LED- und RGB-Steuerung für Debian und OpenMediaVault (OMV)
 
-[![Checks](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml/badge.svg)](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml)
+[![Checks](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml/badge.svg)](https://github.com/AndiBcool/lincstation-n1-led-control/actions/workflows/check.yml) [![Release](https://img.shields.io/github/v/release/AndiBcool/lincstation-n1-led-control?include_prereleases&label=release)](https://github.com/AndiBcool/lincstation-n1-led-control/releases) [![License: GPL-3.0](https://img.shields.io/github/license/AndiBcool/lincstation-n1-led-control)](../../LICENSE) ![Tested on](https://img.shields.io/badge/tested%20on-Debian%20%2F%20OpenMediaVault-a80030)
 
-**Language / Sprache:** [English](../../README.md) | **Deutsch**
+**Die LincStation N1 von Unraid auf Debian oder OpenMediaVault umgestellt, und jetzt blinken die Status-LEDs oder bleiben dunkel?** Dieses Projekt holt **Laufwerks-LEDs, Netzwerk-LED und RGB-Leiste** zurück – mit SMART-Warnungen für NVMe und einer kleinen Weboberfläche.
 
-**Inoffizielles Community-Projekt. Keine Verbindung zu LincPlus.**
+[English](../../README.md) · **Deutsch** · [Installation](#installation--neue-installation) · [Hardware-Sicherheit](#vor-der-installation--unbedingt-lesen) · [Releases](https://github.com/AndiBcool/lincstation-n1-led-control/releases)
 
-Mit diesem Open-Source-Projekt lassen sich die **Laufwerks- und Netzwerk-Status-LEDs sowie der RGB-Streifen der LincStation N1** unter Linux steuern. Es bietet eine browserbasierte Weboberfläche, RGB-Effekte und die SMART-Überwachung ausgewählter NVMe-Laufwerke. Entwickelt und praktisch erprobt wurde es mit **OpenMediaVault (OMV) auf Debian Linux**.
+<p align="center">
+  <img src="../images/webui.png" alt="LincStation N1 Weboberfläche zur LED- und RGB-Steuerung unter Debian Linux und OpenMediaVault" width="720">
+</p>
+
+| | |
+|---|---|
+| 💡 **Status-LEDs** | Weiß = OK, Rot = Störung, Aus = leerer Schacht, für Laufwerke und Netzwerk |
+| 🌈 **RGB-Leiste** | Dauerlicht, Atmen oder zweifarbiges Lauflicht, Helligkeit, gespeicherte Einstellungen |
+| 🩺 **NVMe-SMART** | gelbes Atmen bei Warnungen, rotes Atmen bei kritischen Fehlern |
+| 🖥️ **Weboberfläche** | Port 8088, Passwortschutz, Live-Status aller Schächte |
+| 🛡️ **Sicher voreingestellt** | keine I²C-Schreibzugriffe, bevor du den geprüften Bus freigibst |
+
+> **Inoffizielles Community-Projekt, keine Verbindung zu LincPlus.** Entwickelt und getestet an einer LincStation N1 mit OpenMediaVault auf Debian.
+
+## Warum das nötig ist
 
 Beim Wechsel vom mitgelieferten Unraid auf ein anderes Betriebssystem können an der **LincStation N1 von LincPlus** blinkende Status-LEDs auffallen. Bei der untersuchten N1 wurden die LEDs **nicht automatisch durch das BIOS** entsprechend Laufwerks- und Netzwerkzustand verwaltet, sondern durch eine Softwareansteuerung eines I²C-Controllers. Das Verhalten kann je nach Firmware und Betriebssystem variieren.
 
@@ -22,10 +36,6 @@ Das Projekt steuert **sieben Laufwerks-/Netzwerk-LEDs und den RGB-Streifen**. **
 - SMART-Warnung: gelbes Atmen; kritische NVMe-Meldung: rotes Atmen. Unlesbare SMART-Werte werden als Warnung behandelt.
 - Weboberfläche auf Port **8088**, Passwortschutz optional, Passwort über UI änderbar.
 - systemd-Timer alle ca. **30 Sekunden**; RAM-Zwischenspeicher unter `/run/lincstation-led/` vermeidet wiederholte identische I²C-Schreibzugriffe.
-
-<img src="../images/webui.png"
-     alt="LincStation N1 Weboberfläche zur LED- und RGB-Steuerung unter Debian Linux und OpenMediaVault"
-     width="600">
 
 ## Vor der Installation – unbedingt lesen
 
