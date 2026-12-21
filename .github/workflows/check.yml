@@ -12,8 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: ShellCheck
         run: shellcheck --severity=error install.sh enable-leds.sh uninstall.sh reset-web-password.sh controller/lincstation-led-control.sh tests/*.sh
+      - name: Install controller dependencies
+        run: sudo apt-get install -y --no-install-recommends smartmontools jq
       - name: Controller tests (no hardware)
         run: bash tests/test-controller.sh
+      - name: Full dry run (no hardware)
+        run: bash tests/test-dry-run.sh
       - name: Python syntax
         run: python3 -m py_compile web/app.py
       - name: Source catalog up to date

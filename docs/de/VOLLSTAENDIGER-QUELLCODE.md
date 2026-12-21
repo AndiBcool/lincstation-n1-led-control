@@ -409,6 +409,10 @@ verify_led_bus() {
 }
 if [[ "$MODE" == "--apply" ]]; then
     verify_led_bus || exit 1
+elif [[ -r /etc/lincstation-led.conf ]]; then
+    # Probelauf: freigegebenen Bus nur anzeigen (keine Prüfung, kein Schreiben).
+    dry_bus=$(sed -n 's/^LED_BUS=//p' /etc/lincstation-led.conf | tail -1)
+    [[ "$dry_bus" =~ ^[0-9]+$ ]] && BUS="$dry_bus"
 fi
 
 control_led() {
@@ -430,7 +434,11 @@ control_led() {
         return 1
     fi
     STATE[$slot]="$old"
-    [[ "$MODE" == "--apply" ]] && printf '%s\n' "$state" > "$key"
+    # Als if-Block, damit der Probelauf nicht mit Rückgabewert 1 endet.
+    if [[ "$MODE" == "--apply" ]]; then
+        printf '%s\n' "$state" > "$key"
+    fi
+    return 0
 }
 
 rgb_control() {
