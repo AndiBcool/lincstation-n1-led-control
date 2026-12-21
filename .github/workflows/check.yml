@@ -18,6 +18,8 @@ jobs:
         run: bash tests/test-controller.sh
       - name: Full dry run (no hardware)
         run: bash tests/test-dry-run.sh
+      - name: Bus search tests (no hardware)
+        run: bash tests/test-bus-search.sh
       - name: Python syntax
         run: python3 -m py_compile web/app.py
       - name: Source catalog up to date

@@ -2,41 +2,43 @@
 
 **Language / Sprache:** [English](../README.md) | [Deutsch](de/HARDWARE-VERIFIKATION.md)
 
-## Why bus 0?
+## Where is the LED controller?
 
-On the tested N1, LED/RGB control worked via `/dev/i2c-0` at slave address `0x26`. The vendor control script also used bus 0 and address `0x26`. This is **functional evidence**, not a read-out chip identification code.
-
-Observed Linux/OMV/Debian output:
+On the tested N1 (Debian 12 / OpenMediaVault, kernel 6.12) the LED/RGB controller answers at I²C slave address `0x26` on the **Intel SMBus adapter**:
 
 ```text
-i2c-0   i2c   Synopsys DesignWare I2C adapter
+i2cdetect -l
+i2c-0   smbus   SMBus I801 adapter at efa0        SMBus adapter
+i2c-1   i2c     Synopsys DesignWare I2C adapter   I2C adapter
+...
 readlink -f /sys/class/i2c-dev/i2c-0
-/sys/devices/pci0000:00/0000:00:15.0/i2c_designware.0/i2c-0/i2c-dev/i2c-0
-lspci -nnk -s 00:15.0
-00:15.0 Serial bus controller [0c80]: Intel Corporation Serial IO I2C Host Controller [8086:4de8] (rev 01)
-        Kernel driver in use: intel-lpss
-        Kernel modules: intel_lpss_pci
+/sys/devices/pci0000:00/0000:00:1f.4/i2c-0/i2c-dev/i2c-0
+i2cdetect -y -r 0 0x26 0x26
+20:                   26
+i2cdetect -y -r 1 0x26 0x26
+20:                   --
 ```
 
-The physical Intel Serial IO I²C host controller is at PCI `0000:00:15.0`, vendor/device `8086:4de8`. Linux binds it through Intel LPSS to the DesignWare adapter exposed as `i2c-0` on the tested system. `0x26` is an **I²C slave address**, not a PCI ID.
+`0x26` is an **I²C slave address**, not a PCI ID. Linux cannot read out which chip sits there – it only shows that *something* answers. The mapping to LED functions is **functional evidence** from vendor software and practical tests on this unit.
 
-Other adapters on the same N1 may also be named `Synopsys DesignWare I2C adapter`; the adapter name alone is not sufficient.
+## Correction: earlier versions assumed the wrong adapter
 
-## Safe metadata-only checks (no I²C transactions)
+Up to v0.3.0-beta this project assumed the controller was on the Synopsys DesignWare adapter at PCI `0000:00:15.0` (`8086:4de8`) and stored a fixed bus number. On the tested N1 that was wrong: after a kernel update the bus numbers changed, the DesignWare adapter became `i2c-1`, and `0x26` did not answer there. The LED control stopped, safely but silently.
+
+## Why the bus number is searched on every boot
+
+Bus numbers depend on the order in which drivers load (for example when `i2c_i801` is added). Since v0.4.0 the approval stores the **adapter's PCI device** instead of a number. On every boot the controller queries only address `0x26` (read-only) on the buses of that adapter and continues only if **exactly one** answers. If none or several answer, nothing is written.
+
+## Checks without writing
 
 ```bash
-i2cdetect -l
-readlink -f /sys/class/i2c-dev/i2c-0
-cat /sys/class/i2c-dev/i2c-0/name
-lspci -nnk -s 00:15.0
-cat /sys/bus/pci/devices/0000:00:15.0/vendor
-cat /sys/bus/pci/devices/0000:00:15.0/device
+i2cdetect -l                                   # list adapters, no probing
+for b in /sys/class/i2c-dev/i2c-*; do echo "$b -> $(readlink -f "$b")"; done
+sudo i2cdetect -y -r 0 0x26 0x26               # read-only query of 0x26 on bus 0
+sudo cat /etc/lincstation-led.conf
+cat /run/lincstation-led/bus                   # bus found in this boot
 ```
 
-`i2cdetect -l` lists adapters **without** probing slave addresses. `i2cdetect -y 0` actively probes devices and is not universally risk-free. Never experiment with unknown registers using `i2cset`.
+`i2cdetect -y` without an address range probes every address and is not universally risk-free. Never experiment with unknown registers using `i2cset`.
 
-## Installer verification
-
-`enable-leds.sh` checks `/sys/class/i2c-dev/i2c-N`, its resolved path, PCI `0000:00:15.0`, ID `8086:4de8`, and adapter name. Only after explicit `JA` confirmation is the timer enabled. The controller repeats the checks before every run. If the bus number changes after a kernel update, control stops rather than silently switching buses. A new bus must be independently verified and explicitly approved.
-
-**Limit:** The PCI path identifies the host controller, not the device connected at `0x26`. That mapping is based on vendor control and practical tests on the investigated N1. Other hardware/firmware revisions are possible.
+**Limit:** Other hardware or firmware revisions are possible. The approval only records where `0x26` answered on your unit; you must confirm yourself that it is a LincStation N1.

@@ -5,8 +5,9 @@ set -uo pipefail
 # Standard: Dry-Run (keine I2C-Schreibzugriffe)
 # Echtbetrieb: bash /root/lincstation-led-control.sh --apply
 
-BUS=0
+BUS='?'   # wird im Echtbetrieb gesucht (siehe find_led_bus)
 ADDR=0x26
+CONFIG=/etc/lincstation-led.conf
 MODE="${1:---dry-run}"
 
 if [[ "$MODE" != "--dry-run" && "$MODE" != "--apply" ]]; then
@@ -26,10 +27,12 @@ if [[ "$MODE" == "--apply" ]]; then
         echo "FEHLER: Echtbetrieb benötigt root" >&2
         exit 1
     fi
-    if ! command -v i2cset >/dev/null 2>&1; then
-        echo "FEHLER: i2cset fehlt" >&2
-        exit 1
-    fi
+    for tool in i2cset i2cdetect; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "FEHLER: $tool fehlt (Paket i2c-tools)" >&2
+            exit 1
+        fi
+    done
 fi
 
 declare -A STATE REASON
@@ -233,38 +236,57 @@ else
     flock -n 9 || exit 0
 fi
 
-# Freigabe bindet den Bus an den nachgewiesenen PCI-Controller.
-# Nur sysfs-Metadaten lesen, keine automatischen I2C-Scans.
-verify_led_bus() {
-    local config=/etc/lincstation-led.conf bus expected_pci expected_id
-    local adapter expected_adapter device_path actual_id
-    [[ -r "$config" ]] || { echo "FEHLER: Busfreigabe fehlt: $config" >&2; return 1; }
-    bus=$(sed -n 's/^LED_BUS=//p' "$config" | tail -1)
-    expected_pci=$(sed -n 's/^LED_PCI=//p' "$config" | tail -1)
-    expected_id=$(sed -n 's/^LED_PCI_ID=//p' "$config" | tail -1)
-    expected_adapter=$(sed -n 's/^LED_ADAPTER_NAME=//p' "$config" | tail -1)
-    [[ "$bus" =~ ^[0-9]+$ && "$expected_pci" == '0000:00:15.0' && "$expected_id" == '8086:4de8' && -n "$expected_adapter" ]] || {
-        echo 'FEHLER: Unbekannte oder unvollständige Hardwarefreigabe' >&2; return 1;
-    }
-    [[ -c "/dev/i2c-$bus" && -r "/sys/class/i2c-dev/i2c-$bus/name" ]] || {
-        echo 'FEHLER: Freigegebener I2C-Bus fehlt' >&2; return 1;
-    }
-    adapter=$(cat "/sys/class/i2c-dev/i2c-$bus/name")
-    [[ "$adapter" == "$expected_adapter" ]] || { echo 'FEHLER: Adaptername weicht ab' >&2; return 1; }
-    device_path=$(readlink -f "/sys/class/i2c-dev/i2c-$bus") || return 1
-    [[ "$device_path" == *"/$expected_pci/i2c_designware."*"/i2c-$bus/i2c-dev/i2c-$bus" ]] || {
-        echo 'FEHLER: I2C-Bus gehört nicht zum freigegebenen PCI-/DesignWare-Pfad' >&2; return 1;
-    }
-    [[ -r "/sys/bus/pci/devices/$expected_pci/vendor" && -r "/sys/bus/pci/devices/$expected_pci/device" ]] || return 1
-    actual_id="$(cat "/sys/bus/pci/devices/$expected_pci/vendor"):$(cat "/sys/bus/pci/devices/$expected_pci/device")"
-    [[ "$actual_id" == '0x8086:0x4de8' ]] || { echo "FEHLER: PCI-ID $actual_id unerwartet" >&2; return 1; }
-    BUS="$bus"
+# Die Busnummer ist nicht fest: Sie kann sich nach einem Neustart oder Kernel-Update
+# ändern (z. B. wenn der Treiber i2c_i801 dazukommt). Freigegeben wird deshalb der
+# I2C-Adapter (PCI-Gerät), an dem 0x26 bei enable-leds.sh geantwortet hat. Bei jedem
+# Start wird darauf der Bus gesucht, auf dem 0x26 antwortet (nur lesende Abfrage).
+# Es muss genau einer sein. Das Ergebnis gilt bis zum Neustart oder Schreibfehler.
+I2C_PROBE_RE='^20:.*[[:space:]](26|UU)([[:space:]]|$)'
+
+buses_on_adapter() {
+    local dev b
+    for dev in /sys/class/i2c-dev/i2c-*; do
+        b=${dev##*/i2c-}
+        [[ "$b" =~ ^[0-9]+$ && -c "/dev/i2c-$b" ]] || continue
+        [[ "$(readlink -f "$dev")" == *"/$1/"* ]] && echo "$b"
+    done
 }
+
+find_led_bus() {
+    local pci addr b found=()
+    [[ -r "$CONFIG" ]] || {
+        echo "FEHLER: Busfreigabe fehlt: $CONFIG – zuerst enable-leds.sh ausführen" >&2; return 1; }
+    pci=$(sed -n 's/^LED_ADAPTER_PCI=//p' "$CONFIG" | tail -1)
+    addr=$(sed -n 's/^LED_ADDR=//p' "$CONFIG" | tail -1)
+    [[ "$pci" =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ && "$addr" == "$ADDR" ]] || {
+        echo "FEHLER: Freigabe in altem oder unbekanntem Format – $CONFIG löschen und enable-leds.sh erneut ausführen" >&2
+        return 1
+    }
+    if [[ -s "$RUNDIR/bus" ]]; then
+        b=$(cat "$RUNDIR/bus")
+        if [[ "$b" =~ ^[0-9]+$ && "$(readlink -f "/sys/class/i2c-dev/i2c-$b" 2>/dev/null)" == *"/$pci/"* ]]; then
+            BUS="$b"; return 0
+        fi
+        rm -f "$RUNDIR/bus"
+    fi
+    for b in $(buses_on_adapter "$pci"); do
+        if grep -Eq "$I2C_PROBE_RE" <<< "$(i2cdetect -y -r "$b" 0x26 0x26 2>/dev/null)"; then
+            found+=("$b")
+        fi
+    done
+    if (( ${#found[@]} != 1 )); then
+        echo "FEHLER: LED-Controller $ADDR am freigegebenen Adapter $pci nicht eindeutig gefunden (Busse: ${found[*]:-keine})" >&2
+        return 1
+    fi
+    BUS="${found[0]}"
+    printf '%s\n' "$BUS" > "$RUNDIR/bus"
+}
+
 if [[ "$MODE" == "--apply" ]]; then
-    verify_led_bus || exit 1
-elif [[ -r /etc/lincstation-led.conf ]]; then
-    # Probelauf: freigegebenen Bus nur anzeigen (keine Prüfung, kein Schreiben).
-    dry_bus=$(sed -n 's/^LED_BUS=//p' /etc/lincstation-led.conf | tail -1)
+    find_led_bus || exit 1
+elif [[ -r /run/lincstation-led/bus ]]; then
+    # Probelauf: zuletzt gefundenen Bus nur anzeigen (keine Suche, kein Schreiben).
+    dry_bus=$(cat /run/lincstation-led/bus)
     [[ "$dry_bus" =~ ^[0-9]+$ ]] && BUS="$dry_bus"
 fi
 
@@ -374,10 +396,11 @@ check_other_slots
 check_network
 
 for slot in "${SLOTS[@]}"; do
-    control_led "$slot" || exit 1
+    # Bei Schreibfehler im nächsten Lauf den Bus neu suchen.
+    control_led "$slot" || { rm -f "$RUNDIR/bus"; exit 1; }
 done
 rgb_rc=0
-rgb_control || rgb_rc=1
+rgb_control || { rgb_rc=1; rm -f "$RUNDIR/bus"; }
 # Status für die Weboberfläche auch dann aktualisieren, wenn RGB scheitert.
 [[ "$MODE" == "--apply" ]] && publish_status
 (( rgb_rc == 0 )) || exit 1

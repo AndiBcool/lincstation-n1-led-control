@@ -1,25 +1,31 @@
-# I²C-Sicherheit und Busänderungen
+# I²C-Sicherheit und Buswechsel
 
-**Sprache / Language:** [English](../../README.md) | [Deutsch](README.de.md)
+**Sprache / Language:** [English](../I2C-SAFETY-AND-BUS.md) | **Deutsch**
 
+**Niemals auf nicht identifizierte I²C-Geräte schreiben.** Ein falscher Bus, eine falsche Adresse oder ein falsches Register kann Hardware stören oder beschädigen.
 
-**Keine unbekannten I²C-Geräte beschreiben.** Falscher Bus, falsche Adresse oder falsches Register können Hardware stören oder beschädigen. Selbst aktive Adressscans können bei manchen Geräten Nebenwirkungen haben.
+Auf der untersuchten LincStation N1 antwortet der LED-Controller unter `0x26` am Intel-SMBus-Adapter (`SMBus I801`, PCI `0000:00:1f.4`). Siehe [Hardware-Verifikation](HARDWARE-VERIFIKATION.md).
 
-Bei der untersuchten LincStation N1 liegt der LED-Controller nach Herstellerskript und Funktionstest an `0x26` auf `i2c-0`. Der Bus ist an Intel PCI `0000:00:15.0` (ID `8086:4de8`) über `i2c_designware.0` angebunden.
+- `install.sh` greift **gar nicht** auf I²C zu.
+- `enable-leds.sh` fragt **nur die Adresse `0x26`** lesend ab (`i2cdetect -y -r BUS 0x26 0x26`), auf allen Bussen außer Grafik-/Monitorbussen. Es macht nur weiter, wenn genau ein Bus antwortet, zeigt Adapter und PCI-Gerät und speichert diesen Adapter nach ausdrücklicher Bestätigung (`JA`) in `/etc/lincstation-led.conf`.
+- Der Controller wiederholt diese lesende Abfrage von `0x26` **nur am freigegebenen Adapter** einmal pro Boot und merkt sich das Ergebnis in `/run/lincstation-led/bus`. Nach einem Schreibfehler sucht er beim nächsten Lauf neu. Antwortet keiner oder mehr als ein Bus, wird nichts geschrieben.
 
-Der Installer `install.sh` führt **keinen aktiven I²C-Scan und keine Schreibbefehle** aus. `enable-leds.sh` zeigt Adapter nur mit `i2cdetect -l` an und prüft dann ausschließlich Linux-Metadaten: `/sys/class/i2c-dev/i2c-N`, PCI-Gerätepfad und PCI-ID. Erst nach explizitem `JA` aktiviert er den Timer.
+Die Freigabe belegt, **wo unter `0x26` etwas antwortet**, nicht welcher Chip das ist. Dass die erwartete N1-Hardware vorliegt, muss der Betreiber selbst sicherstellen.
 
-Die Steuerung prüft diese Bindung vor jedem Schreibdurchlauf. Bei einer Bus-Umnummerierung oder abweichenden PCI-Zuordnung bricht sie ab. **Keine automatische Suche nach `0x26` auf anderen Bussen!**
-
-Wichtig: Der PCI-Pfad identifiziert den **Host-Controller**, nicht das an `0x26` angeschlossene Gerät. Der Betreiber muss sicher sein, dass es sich um die erwartete N1-Hardware handelt.
-
-Bei Änderungen zuerst den Timer stoppen:
+Vor jeder Änderung den Timer stoppen:
 
 ```bash
 sudo systemctl disable --now lincstation-led-control.timer
 i2cdetect -l
-readlink -f /sys/class/i2c-dev/i2c-0
 sudo cat /etc/lincstation-led.conf
+cat /run/lincstation-led/bus
 ```
 
-Eine erneute Freigabe sollte erst nach Prüfung erfolgen. Konfigurationsdateien nicht blind kopieren; keine fremden `i2cset`-Beispiele ausprobieren.
+Neu freigeben (zum Beispiel nach einem Umzug auf andere Hardware):
+
+```bash
+sudo rm /etc/lincstation-led.conf
+sudo bash enable-leds.sh
+```
+
+Keine Konfigurationsdateien blind kopieren und keine fremden `i2cset`-Beispiele ausführen.

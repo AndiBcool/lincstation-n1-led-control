@@ -43,7 +43,7 @@ This project controls **seven drive/network LEDs and the RGB strip** under Linux
 
 Read [hardware verification](docs/HARDWARE-VERIFICATION.md), [bus safety](docs/I2C-SAFETY-AND-BUS.md), [register map](docs/I2C-REGISTERS.md), and [Python/web architecture](docs/PYTHON-WEB-AND-ARCHITECTURE.md).
 
-The tested machine used **I²C bus 0**, device address **`0x26`**. Addresses `0x08` and `0x44` were also visible. The presence of `0x26` alone does **not** identify an LED controller.
+The tested machine's LED controller answers at device address **`0x26`** on the **Intel SMBus adapter** (`SMBus I801`, PCI `0000:00:1f.4`). The bus *number* is not fixed – it changed from `i2c-0` to another number and back after kernel updates – so the controller searches for it on every boot. Addresses `0x08` and `0x44` were also visible. The presence of `0x26` alone does **not** identify an LED controller.
 
 ## Installation — new systems
 
@@ -63,7 +63,7 @@ The tested machine used **I²C bus 0**, device address **`0x26`**. Addresses `0x
    sudo bash enable-leds.sh
    ```
 
-   This script lists adapters with `i2cdetect -l`, asks for the verified bus number, checks the sysfs/PCI host controller (`0000:00:15.0`, ID `8086:4de8`), and requires explicit confirmation. It saves the approved bus and adapter information to `/etc/lincstation-led.conf` before enabling the LED timer.
+   This script queries only address `0x26` on each I²C bus (read-only, display buses skipped), requires that exactly one bus answers, shows its adapter and PCI device, and asks for explicit confirmation (`JA`). It saves the **adapter's PCI device** to `/etc/lincstation-led.conf` and enables the LED timer. The bus number itself is looked up again on every boot.
 
 5. Check status:
 
@@ -88,13 +88,20 @@ sudo systemctl daemon-reload
 
 The timer picks up the new version on its next run.
 
+**Coming from v0.3.0-beta or earlier?** The approval format has changed (adapter instead of a fixed bus number). The new controller refuses the old file, so approve once more:
+
+```bash
+sudo rm /etc/lincstation-led.conf
+sudo bash enable-leds.sh
+```
+
 ## Persistent and temporary data
 
 | Location | Contents |
 |---|---|
 | `/opt/lincstation-led-web/data/rgb.json` | Persistent RGB mode, colors, brightness |
 | `/opt/lincstation-led-web/data/security.json` | Persistent authentication setting and password hash, not plaintext |
-| `/etc/lincstation-led.conf` | Approved I²C bus and adapter information |
+| `/etc/lincstation-led.conf` | Approved I²C adapter (PCI device) and address |
 | `/run/lincstation-led/` | Temporary LED/RGB comparison cache, cleared on reboot |
 
 The LED hardware may retain its previous state. After reboot, the first successful timer run reapplies the saved settings.
@@ -155,7 +162,7 @@ LICENSE
 
 ## Technical identification of the I²C host
 
-The investigated N1 used Intel PCI host controller `0000:00:15.0` (`8086:4de8`, `intel-lpss`) and sysfs path `/sys/devices/pci0000:00/0000:00:15.0/i2c_designware.0/i2c-0/i2c-dev/i2c-0`. This explains why Linux exposed the adapter as `i2c-0` on that machine. Mapping address `0x26` to LED functions also relied on vendor software and practical tests; see [hardware verification](docs/HARDWARE-VERIFICATION.md).
+On the investigated N1 (Debian 12 / OMV, kernel 6.12) `0x26` answers on the Intel SMBus adapter `SMBus I801` at PCI `0000:00:1f.4` – **not** on the Synopsys DesignWare adapter at `0000:00:15.0` that earlier versions of this project assumed. Linux cannot read out which chip sits at `0x26`; the mapping to LED functions relies on vendor software and practical tests. See [hardware verification](docs/HARDWARE-VERIFICATION.md).
 
 ## Python, HTML and automatic installation
 

@@ -152,8 +152,9 @@ set -uo pipefail
 # Standard: Dry-Run (keine I2C-Schreibzugriffe)
 # Echtbetrieb: bash /root/lincstation-led-control.sh --apply
 
-BUS=0
+BUS='?'   # wird im Echtbetrieb gesucht (siehe find_led_bus)
 ADDR=0x26
+CONFIG=/etc/lincstation-led.conf
 MODE="${1:---dry-run}"
 
 if [[ "$MODE" != "--dry-run" && "$MODE" != "--apply" ]]; then
@@ -173,10 +174,12 @@ if [[ "$MODE" == "--apply" ]]; then
         echo "FEHLER: Echtbetrieb benötigt root" >&2
         exit 1
     fi
-    if ! command -v i2cset >/dev/null 2>&1; then
-        echo "FEHLER: i2cset fehlt" >&2
-        exit 1
-    fi
+    for tool in i2cset i2cdetect; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "FEHLER: $tool fehlt (Paket i2c-tools)" >&2
+            exit 1
+        fi
+    done
 fi
 
 declare -A STATE REASON
@@ -380,38 +383,57 @@ else
     flock -n 9 || exit 0
 fi
 
-# Freigabe bindet den Bus an den nachgewiesenen PCI-Controller.
-# Nur sysfs-Metadaten lesen, keine automatischen I2C-Scans.
-verify_led_bus() {
-    local config=/etc/lincstation-led.conf bus expected_pci expected_id
-    local adapter expected_adapter device_path actual_id
-    [[ -r "$config" ]] || { echo "FEHLER: Busfreigabe fehlt: $config" >&2; return 1; }
-    bus=$(sed -n 's/^LED_BUS=//p' "$config" | tail -1)
-    expected_pci=$(sed -n 's/^LED_PCI=//p' "$config" | tail -1)
-    expected_id=$(sed -n 's/^LED_PCI_ID=//p' "$config" | tail -1)
-    expected_adapter=$(sed -n 's/^LED_ADAPTER_NAME=//p' "$config" | tail -1)
-    [[ "$bus" =~ ^[0-9]+$ && "$expected_pci" == '0000:00:15.0' && "$expected_id" == '8086:4de8' && -n "$expected_adapter" ]] || {
-        echo 'FEHLER: Unbekannte oder unvollständige Hardwarefreigabe' >&2; return 1;
-    }
-    [[ -c "/dev/i2c-$bus" && -r "/sys/class/i2c-dev/i2c-$bus/name" ]] || {
-        echo 'FEHLER: Freigegebener I2C-Bus fehlt' >&2; return 1;
-    }
-    adapter=$(cat "/sys/class/i2c-dev/i2c-$bus/name")
-    [[ "$adapter" == "$expected_adapter" ]] || { echo 'FEHLER: Adaptername weicht ab' >&2; return 1; }
-    device_path=$(readlink -f "/sys/class/i2c-dev/i2c-$bus") || return 1
-    [[ "$device_path" == *"/$expected_pci/i2c_designware."*"/i2c-$bus/i2c-dev/i2c-$bus" ]] || {
-        echo 'FEHLER: I2C-Bus gehört nicht zum freigegebenen PCI-/DesignWare-Pfad' >&2; return 1;
-    }
-    [[ -r "/sys/bus/pci/devices/$expected_pci/vendor" && -r "/sys/bus/pci/devices/$expected_pci/device" ]] || return 1
-    actual_id="$(cat "/sys/bus/pci/devices/$expected_pci/vendor"):$(cat "/sys/bus/pci/devices/$expected_pci/device")"
-    [[ "$actual_id" == '0x8086:0x4de8' ]] || { echo "FEHLER: PCI-ID $actual_id unerwartet" >&2; return 1; }
-    BUS="$bus"
+# Die Busnummer ist nicht fest: Sie kann sich nach einem Neustart oder Kernel-Update
+# ändern (z. B. wenn der Treiber i2c_i801 dazukommt). Freigegeben wird deshalb der
+# I2C-Adapter (PCI-Gerät), an dem 0x26 bei enable-leds.sh geantwortet hat. Bei jedem
+# Start wird darauf der Bus gesucht, auf dem 0x26 antwortet (nur lesende Abfrage).
+# Es muss genau einer sein. Das Ergebnis gilt bis zum Neustart oder Schreibfehler.
+I2C_PROBE_RE='^20:.*[[:space:]](26|UU)([[:space:]]|$)'
+
+buses_on_adapter() {
+    local dev b
+    for dev in /sys/class/i2c-dev/i2c-*; do
+        b=${dev##*/i2c-}
+        [[ "$b" =~ ^[0-9]+$ && -c "/dev/i2c-$b" ]] || continue
+        [[ "$(readlink -f "$dev")" == *"/$1/"* ]] && echo "$b"
+    done
 }
+
+find_led_bus() {
+    local pci addr b found=()
+    [[ -r "$CONFIG" ]] || {
+        echo "FEHLER: Busfreigabe fehlt: $CONFIG – zuerst enable-leds.sh ausführen" >&2; return 1; }
+    pci=$(sed -n 's/^LED_ADAPTER_PCI=//p' "$CONFIG" | tail -1)
+    addr=$(sed -n 's/^LED_ADDR=//p' "$CONFIG" | tail -1)
+    [[ "$pci" =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ && "$addr" == "$ADDR" ]] || {
+        echo "FEHLER: Freigabe in altem oder unbekanntem Format – $CONFIG löschen und enable-leds.sh erneut ausführen" >&2
+        return 1
+    }
+    if [[ -s "$RUNDIR/bus" ]]; then
+        b=$(cat "$RUNDIR/bus")
+        if [[ "$b" =~ ^[0-9]+$ && "$(readlink -f "/sys/class/i2c-dev/i2c-$b" 2>/dev/null)" == *"/$pci/"* ]]; then
+            BUS="$b"; return 0
+        fi
+        rm -f "$RUNDIR/bus"
+    fi
+    for b in $(buses_on_adapter "$pci"); do
+        if grep -Eq "$I2C_PROBE_RE" <<< "$(i2cdetect -y -r "$b" 0x26 0x26 2>/dev/null)"; then
+            found+=("$b")
+        fi
+    done
+    if (( ${#found[@]} != 1 )); then
+        echo "FEHLER: LED-Controller $ADDR am freigegebenen Adapter $pci nicht eindeutig gefunden (Busse: ${found[*]:-keine})" >&2
+        return 1
+    fi
+    BUS="${found[0]}"
+    printf '%s\n' "$BUS" > "$RUNDIR/bus"
+}
+
 if [[ "$MODE" == "--apply" ]]; then
-    verify_led_bus || exit 1
-elif [[ -r /etc/lincstation-led.conf ]]; then
-    # Probelauf: freigegebenen Bus nur anzeigen (keine Prüfung, kein Schreiben).
-    dry_bus=$(sed -n 's/^LED_BUS=//p' /etc/lincstation-led.conf | tail -1)
+    find_led_bus || exit 1
+elif [[ -r /run/lincstation-led/bus ]]; then
+    # Probelauf: zuletzt gefundenen Bus nur anzeigen (keine Suche, kein Schreiben).
+    dry_bus=$(cat /run/lincstation-led/bus)
     [[ "$dry_bus" =~ ^[0-9]+$ ]] && BUS="$dry_bus"
 fi
 
@@ -521,10 +543,11 @@ check_other_slots
 check_network
 
 for slot in "${SLOTS[@]}"; do
-    control_led "$slot" || exit 1
+    # Bei Schreibfehler im nächsten Lauf den Bus neu suchen.
+    control_led "$slot" || { rm -f "$RUNDIR/bus"; exit 1; }
 done
 rgb_rc=0
-rgb_control || rgb_rc=1
+rgb_control || { rgb_rc=1; rm -f "$RUNDIR/bus"; }
 # Status für die Weboberfläche auch dann aktualisieren, wenn RGB scheitert.
 [[ "$MODE" == "--apply" ]] && publish_status
 (( rgb_rc == 0 )) || exit 1
@@ -596,33 +619,51 @@ Originaldatei: `enable-leds.sh`
 
 ```bash
 #!/usr/bin/env bash
+# Gibt die LED-Steuerung frei: sucht den LED-Controller 0x26 (nur lesend) und
+# speichert den I2C-Adapter, an dem er antwortet, in /etc/lincstation-led.conf.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo 'Bitte mit sudo/root ausführen'; exit 1; }
 [[ -x /usr/local/sbin/lincstation-led-control.sh ]] || { echo 'Zuerst install.sh ausführen'; exit 1; }
-[[ ! -e /etc/lincstation-led.conf ]] || { echo 'Bereits freigegeben. Keine automatische Überschreibung.'; exit 1; }
-echo 'Verfügbare I2C-Adapter (ohne Adressscan):'
-i2cdetect -l
-read -r -p 'Bestätigte Busnummer (auf untersuchter N1: 0): ' bus
-[[ "$bus" =~ ^[0-9]+$ ]] || { echo 'Ungültige Busnummer'; exit 1; }
-[[ -c "/dev/i2c-$bus" && -r "/sys/class/i2c-dev/i2c-$bus/name" ]] || { echo 'Bus nicht vorhanden'; exit 1; }
+command -v i2cdetect >/dev/null || { echo 'i2cdetect fehlt (Paket i2c-tools)'; exit 1; }
+conf=/etc/lincstation-led.conf
+if [[ -e "$conf" ]] && grep -q '^LED_ADAPTER_PCI=' "$conf"; then
+    echo "Bereits freigegeben ($conf). Keine automatische Überschreibung."; exit 1
+fi
+[[ -e "$conf" ]] && echo "Alte Freigabe in $conf gefunden; sie wird nach Bestätigung ersetzt."
+modprobe i2c-dev 2>/dev/null || true
+
+echo 'Suche den LED-Controller 0x26 (nur lesende Abfrage dieser einen Adresse,'
+echo 'Grafik-/Monitorbusse werden übersprungen):'
+found=()
+for dev in /sys/class/i2c-dev/i2c-*; do
+    b=${dev##*/i2c-}
+    [[ "$b" =~ ^[0-9]+$ && -c "/dev/i2c-$b" ]] || continue
+    name=$(cat "$dev/name")
+    case "$name" in i915*|AUX*|nvidia*|amdgpu*|radeon*|Radeon*) continue ;; esac
+    if grep -Eq '^20:.*[[:space:]](26|UU)([[:space:]]|$)' <<< "$(i2cdetect -y -r "$b" 0x26 0x26 2>/dev/null)"; then
+        echo "  i2c-$b  $name  -> antwortet"; found+=("$b")
+    else
+        echo "  i2c-$b  $name"
+    fi
+done
+(( ${#found[@]} == 1 )) || { echo "ABBRUCH: 0x26 antwortet auf ${#found[@]} Bussen statt auf genau einem."; exit 1; }
+bus=${found[0]}
 name=$(cat "/sys/class/i2c-dev/i2c-$bus/name")
 path=$(readlink -f "/sys/class/i2c-dev/i2c-$bus")
-pci='0000:00:15.0'
-[[ "$path" == *"/$pci/i2c_designware."*"/i2c-$bus/i2c-dev/i2c-$bus" ]] || {
-    echo "ABBRUCH: Bus gehört nicht zum erwarteten PCI-/DesignWare-Controller: $path"; exit 1;
-}
-[[ -r "/sys/bus/pci/devices/$pci/vendor" && -r "/sys/bus/pci/devices/$pci/device" ]] || exit 1
-vendor=$(cat "/sys/bus/pci/devices/$pci/vendor")
-device=$(cat "/sys/bus/pci/devices/$pci/device")
-[[ "$vendor:$device" == '0x8086:0x4de8' ]] || { echo "ABBRUCH: PCI-ID $vendor:$device unerwartet"; exit 1; }
-printf '\nHardwareprüfung (nur lesend):\n  Bus: i2c-%s\n  Adapter: %s\n  sysfs: %s\n  PCI: %s (%s:%s)\n' "$bus" "$name" "$path" "$pci" "$vendor" "$device"
-echo 'WARNUNG: Der Hardwarepfad identifiziert den HOST-Adapter, nicht das Gerät 0x26.'
-echo 'Nur freigeben, wenn du eine LincStation N1 mit bekannter LED-Controller-Zuordnung hast.'
-echo 'Falsche I2C-Schreibzugriffe können andere Geräte stören oder beschädigen.'
-read -r -p 'N1, Controlleradresse 0x26 und Buszuordnung unabhängig bestätigt? Tippe JA: ' answer
+pci=$(grep -oE '[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]' <<< "$path" | tail -1)
+[[ -n "$pci" ]] || { echo "ABBRUCH: Adapter hängt an keinem PCI-Gerät: $path"; exit 1; }
+id="$(cat "/sys/bus/pci/devices/$pci/vendor"):$(cat "/sys/bus/pci/devices/$pci/device")"
+printf '\nGefunden (nur lesend geprüft):\n  Bus: i2c-%s\n  Adapter: %s\n  PCI: %s (%s)\n  sysfs: %s\n' "$bus" "$name" "$pci" "$id" "$path"
+echo 'WARNUNG: Linux kann nicht anzeigen, welches Gerät unter 0x26 sitzt – nur, dass dort etwas antwortet.'
+echo 'Nur freigeben, wenn das eine LincStation N1 ist. Falsche I2C-Schreibzugriffe können andere Geräte stören.'
+read -r -p 'LincStation N1 bestätigt? Tippe JA: ' answer
 [[ "$answer" == JA ]] || { echo 'Ohne Freigabe beendet'; exit 1; }
-printf 'LED_BUS=%s\nLED_ADAPTER_NAME=%s\nLED_PCI=%s\nLED_PCI_ID=8086:4de8\n' "$bus" "$name" "$pci" > /etc/lincstation-led.conf
-chmod 600 /etc/lincstation-led.conf
+tmp=$(mktemp /etc/lincstation-led.conf.XXXXXX)
+printf '# Freigabe durch enable-leds.sh. Die Busnummer wird bei jedem Start neu gesucht.\nLED_ADDR=0x26\nLED_ADAPTER_PCI=%s\nLED_ADAPTER_NAME=%s\nLED_PCI_ID=%s\n# Bus bei der Freigabe: i2c-%s\n' \
+    "$pci" "$name" "$id" "$bus" > "$tmp"
+chmod 600 "$tmp"
+mv "$tmp" "$conf"
+rm -f /run/lincstation-led/bus
 systemctl enable --now lincstation-led-control.timer
 echo 'LED-Timer aktiviert; erste Ausführung nach ca. 30 Sekunden.'
 ```

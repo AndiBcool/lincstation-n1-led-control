@@ -2,23 +2,30 @@
 
 **Language / Sprache:** [English](../README.md) | [Deutsch](de/SICHERHEIT-UND-BUS.md)
 
-**Never write to unidentified I²C devices.** An incorrect bus, address, or register can disrupt or damage hardware. Even active address scans may affect some devices.
+**Never write to unidentified I²C devices.** An incorrect bus, address, or register can disrupt or damage hardware.
 
-On the tested LincStation N1, vendor scripts and functional testing associated the LED controller with `0x26` on `i2c-0`. The bus connects through Intel PCI `0000:00:15.0` (ID `8086:4de8`) and `i2c_designware.0`.
+On the tested LincStation N1 the LED controller answers at `0x26` on the Intel SMBus adapter (`SMBus I801`, PCI `0000:00:1f.4`). See [hardware verification](HARDWARE-VERIFICATION.md).
 
-`install.sh` performs **no active I²C scan or writes**. `enable-leds.sh` only lists adapters with `i2cdetect -l` and checks Linux metadata: `/sys/class/i2c-dev/i2c-N`, PCI path, and PCI ID. It enables the timer only after explicit `JA` confirmation.
+- `install.sh` performs **no I²C access at all**.
+- `enable-leds.sh` queries **only address `0x26`**, read-only (`i2cdetect -y -r BUS 0x26 0x26`), on every bus except graphics/monitor buses. It continues only if exactly one bus answers, shows adapter and PCI device, and stores that adapter in `/etc/lincstation-led.conf` after explicit `JA` confirmation.
+- The controller repeats this read-only query of `0x26` **only on the approved adapter** once per boot and remembers the result in `/run/lincstation-led/bus`. After a write error it searches again on the next run. If none or several buses answer, nothing is written.
 
-The controller checks this binding before every write cycle and stops if the bus is renumbered or the PCI association changes. **There is no automatic search for `0x26` on other buses.**
-
-The PCI path proves the **host adapter**, not the identity of the slave at `0x26`. The operator must independently establish that the expected N1 hardware is present.
+The approval proves **where something answers at `0x26`**, not which chip it is. The operator must establish that the expected N1 hardware is present.
 
 Before changing anything, stop the timer:
 
 ```bash
 sudo systemctl disable --now lincstation-led-control.timer
 i2cdetect -l
-readlink -f /sys/class/i2c-dev/i2c-0
 sudo cat /etc/lincstation-led.conf
+cat /run/lincstation-led/bus
 ```
 
-Re-enable only after verification. Do not blindly copy configuration files or execute unrelated `i2cset` examples.
+To approve again (for example after moving the disks to different hardware):
+
+```bash
+sudo rm /etc/lincstation-led.conf
+sudo bash enable-leds.sh
+```
+
+Do not blindly copy configuration files or execute unrelated `i2cset` examples.

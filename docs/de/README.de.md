@@ -41,7 +41,7 @@ Das Projekt steuert **sieben Laufwerks-/Netzwerk-LEDs und den RGB-Streifen**. **
 
 **I²C-Zugriffe sind hardwareabhängig und können bei falschem Bus, falscher Adresse oder falschem Register Schäden oder Fehlfunktionen auslösen.** Kein allgemeines Plug-and-Play-Tool. Lies [Hardware-Nachweis](HARDWARE-VERIFIKATION.md), [Bus-Sicherheit](SICHERHEIT-UND-BUS.md), [Register](I2C-REGISTER.md) und [Python/Web-Architektur](PYTHON-WEB-UND-ARCHITEKTUR.md). Das Programm darf nur auf einer identifizierten LincStation N1 mit überprüfter Controllerzuordnung verwendet werden.
 
-Die untersuchte Maschine verwendete **Bus 0, Controller-Adresse `0x26`**. Weitere Geräte `0x08` und `0x44` waren sichtbar. `0x26` allein beweist nicht, dass das gefundene Gerät der LED-Controller ist.
+Der LED-Controller der untersuchten Maschine antwortet unter **Adresse `0x26` am Intel-SMBus-Adapter** (`SMBus I801`, PCI `0000:00:1f.4`). Die Bus*nummer* ist nicht fest – sie hat sich nach Kernel-Updates geändert –, deshalb sucht der Controller sie bei jedem Start neu. Weitere Geräte `0x08` und `0x44` waren sichtbar. `0x26` allein beweist nicht, dass das gefundene Gerät der LED-Controller ist.
 
 ## Installation – neue Installation
 
@@ -61,7 +61,7 @@ Die untersuchte Maschine verwendete **Bus 0, Controller-Adresse `0x26`**. Weiter
    sudo bash enable-leds.sh
    ```
 
-   Das Skript zeigt `i2cdetect -l`, fragt die geprüfte Busnummer ab, kontrolliert den sysfs-Pfad samt PCI-Controller `0000:00:15.0` und ID `8086:4de8` und verlangt eine ausdrückliche Bestätigung. Es speichert Busnummer, Adaptername und PCI-Daten in `/etc/lincstation-led.conf` und aktiviert erst dann den LED-Timer.
+   Das Skript fragt auf jedem I²C-Bus nur die Adresse `0x26` ab (nur lesend, Grafik-/Monitorbusse ausgenommen), verlangt, dass genau ein Bus antwortet, zeigt dessen Adapter und PCI-Gerät und fragt nach ausdrücklicher Bestätigung (`JA`). Es speichert das **PCI-Gerät des Adapters** in `/etc/lincstation-led.conf` und aktiviert den LED-Timer. Die Busnummer selbst wird bei jedem Start neu ermittelt.
 
 5. Status prüfen:
 
@@ -86,13 +86,20 @@ sudo systemctl daemon-reload
 
 Der Timer verwendet die neue Fassung beim nächsten Lauf.
 
+**Update von v0.3.0-beta oder älter?** Das Format der Freigabe hat sich geändert (Adapter statt fester Busnummer). Der neue Controller lehnt die alte Datei ab, daher einmal neu freigeben:
+
+```bash
+sudo rm /etc/lincstation-led.conf
+sudo bash enable-leds.sh
+```
+
 ## Was bleibt gespeichert?
 
 | Ort | Inhalt |
 |---|---|
 | `/opt/lincstation-led-web/data/rgb.json` | Gewählter RGB-Modus, Farben und Helligkeit (dauerhaft) |
 | `/opt/lincstation-led-web/data/security.json` | Passwortschutz und Passwort-Hash (dauerhaft, kein Klartext) |
-| `/etc/lincstation-led.conf` | Freigegebene I²C-Busnummer und Adaptername (dauerhaft) |
+| `/etc/lincstation-led.conf` | Freigegebener I²C-Adapter (PCI-Gerät) und Adresse (dauerhaft) |
 | `/run/lincstation-led/` | Temporärer LED-/RGB-Zustandsvergleich (nach Neustart weg) |
 
 Die LED-Hardware kann ihren letzten Zustand behalten. Nach Neustart setzt der erste erfolgreiche Timerlauf die gespeicherten Einstellungen erneut.
@@ -156,7 +163,7 @@ Das Projekt steht unter der **GNU General Public License Version 3 (GPL-3.0)**. 
 
 ## Technischer Nachweis des I²C-Adapters
 
-Die untersuchte N1 zeigt den PCI-Host-Controller `0000:00:15.0` (Intel `8086:4de8`, Treiber `intel-lpss`) und den sysfs-Pfad `/sys/devices/pci0000:00/0000:00:15.0/i2c_designware.0/i2c-0/i2c-dev/i2c-0`. Das erklärt, **warum der Linux-Bus in dieser Konfiguration `i2c-0` heißt**. Die Zuordnung der Adresse `0x26` zum LED-Controller stammt ergänzend aus Herstellersteuerung und praktischen Funktionstests. Siehe [Hardware-Verifikation](HARDWARE-VERIFIKATION.md).
+Auf der untersuchten N1 (Debian 12 / OMV, Kernel 6.12) antwortet `0x26` am Intel-SMBus-Adapter `SMBus I801` an PCI `0000:00:1f.4` – **nicht** am Synopsys-DesignWare-Adapter an `0000:00:15.0`, den frühere Versionen dieses Projekts angenommen haben. Welcher Chip unter `0x26` sitzt, kann Linux nicht auslesen; die Zuordnung zu den LED-Funktionen beruht auf Herstellersoftware und Funktionstests. Siehe [Hardware-Verifikation](HARDWARE-VERIFIKATION.md).
 
 ## Python, HTML und automatische Installation
 
